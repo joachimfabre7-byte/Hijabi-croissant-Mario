@@ -1,0 +1,195 @@
+<div style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:1rem 0">
+<h2 class="sr-only">An endless runner game set in Paris, tap the jump button to leap over croissant obstacles and collect coins</h2>
+<canvas id="game" width="360" height="200" style="background:#cfe8f7;border-radius:var(--border-radius-md);width:100%;max-width:360px;border:0.5px solid var(--color-border-tertiary)"></canvas>
+<div style="display:flex;justify-content:space-between;width:100%;max-width:360px;align-items:center">
+  <div style="font-size:14px;font-weight:500" id="score">Coins: 0</div>
+  <div style="font-size:14px;color:var(--color-text-secondary)" id="status">Tap jump to start</div>
+</div>
+<button id="jump" style="width:100%;max-width:360px;height:64px;font-size:16px;font-weight:500;margin-top:8px">Jump</button>
+</div>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const GROUND = H - 30;
+const GRAVITY = 0.7;
+
+let coins = 0;
+let speed = 3;
+let distance = 0;
+let running = false;
+let gameOver = false;
+
+const player = { x: 50, y: GROUND-40, w: 30, h: 40, vy: 0, onGround: true };
+
+let obstacles = [];
+let coinItems = [];
+let nextObstacle = 200;
+let nextCoin = 120;
+
+function reset(){
+  coins = 0;
+  speed = 3;
+  distance = 0;
+  player.y = GROUND-40;
+  player.vy = 0;
+  player.onGround = true;
+  obstacles = [];
+  coinItems = [];
+  nextObstacle = 200;
+  nextCoin = 120;
+  gameOver = false;
+  running = true;
+  document.getElementById('score').textContent = 'Coins: 0';
+  document.getElementById('status').textContent = '';
+}
+
+function rectsOverlap(a,b){
+  return a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+}
+
+function jump(){
+  if (gameOver){ reset(); return; }
+  if (!running){ reset(); return; }
+  if (player.onGround){
+    player.vy = -11;
+    player.onGround = false;
+  }
+}
+
+function update(){
+  if (!running || gameOver) return;
+
+  distance += speed;
+  speed = 3 + distance/4000;
+
+  player.vy += GRAVITY;
+  player.y += player.vy;
+  if (player.y >= GROUND-player.h){
+    player.y = GROUND-player.h;
+    player.vy = 0;
+    player.onGround = true;
+  }
+
+  nextObstacle -= speed;
+  if (nextObstacle <= 0){
+    obstacles.push({x: W, y: GROUND-30, w:24, h:30});
+    nextObstacle = 180 + Math.random()*150;
+  }
+  nextCoin -= speed;
+  if (nextCoin <= 0){
+    coinItems.push({x: W, y: GROUND-70 - Math.random()*40, collected:false});
+    nextCoin = 100 + Math.random()*120;
+  }
+
+  for (const o of obstacles) o.x -= speed;
+  obstacles = obstacles.filter(o => o.x > -40);
+
+  for (const c of coinItems) c.x -= speed;
+  coinItems = coinItems.filter(c => c.x > -30 && !c.collected);
+
+  for (const o of obstacles){
+    if (rectsOverlap(player, o)){
+      gameOver = true;
+      running = false;
+      document.getElementById('status').textContent = 'Game over! Tap jump to retry';
+    }
+  }
+
+  for (const c of coinItems){
+    if (!c.collected && Math.abs(player.x+player.w/2 - c.x) < 20 && Math.abs(player.y+player.h/2 - c.y) < 20){
+      c.collected = true;
+      coins++;
+      document.getElementById('score').textContent = 'Coins: ' + coins;
+    }
+  }
+}
+
+function drawBackground(){
+  ctx.fillStyle = '#cfe8f7';
+  ctx.fillRect(0,0,W,H);
+
+  const offset = (distance*0.3) % (W+120);
+
+  ctx.fillStyle = '#aacde0';
+  for (let i=0;i<4;i++){
+    const cx = i*150 - offset;
+    ctx.beginPath();
+    ctx.arc(cx, 35, 16, 0, Math.PI*2);
+    ctx.arc(cx+18, 40, 20, 0, Math.PI*2);
+    ctx.arc(cx-18, 40, 14, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  const offset2 = (distance*0.6) % (W+200);
+  ctx.fillStyle = '#b8aea0';
+  for (let i=0;i<3;i++){
+    const bx = i*160 - offset2;
+    ctx.fillRect(bx, GROUND-70, 40, 70);
+    ctx.fillRect(bx+45, GROUND-90, 35, 90);
+    ctx.fillRect(bx+85, GROUND-60, 30, 60);
+  }
+
+  const towerX = 280 - (distance*0.6) % (W+400);
+  ctx.strokeStyle = '#8a8378';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(towerX, GROUND-110);
+  ctx.lineTo(towerX+35, GROUND-160);
+  ctx.lineTo(towerX+70, GROUND-110);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(towerX+15, GROUND-110);
+  ctx.lineTo(towerX+55, GROUND-110);
+  ctx.stroke();
+  ctx.lineWidth = 1;
+
+  ctx.fillStyle = '#9bbf7a';
+  ctx.fillRect(0, GROUND, W, H-GROUND);
+  ctx.fillStyle = '#8a8378';
+  ctx.fillRect(0, GROUND-4, W, 4);
+}
+
+function draw(){
+  drawBackground();
+
+  for (const o of obstacles){
+    ctx.font = '24px serif';
+    ctx.fillText('🥐', o.x, o.y+24);
+  }
+
+  for (const c of coinItems){
+    ctx.font = '20px serif';
+    ctx.fillText('🪙', c.x-10, c.y+8);
+  }
+
+  ctx.font = '36px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🧕', player.x+player.w/2, player.y+player.h/2);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+
+  if (!running && !gameOver){
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(0,0,W,H);
+    ctx.fillStyle = '#fff';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Tap Jump to start', W/2, H/2);
+    ctx.textAlign = 'left';
+  }
+}
+
+function loop(){
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+
+document.getElementById('jump').addEventListener('touchstart', e=>{e.preventDefault();jump();});
+document.getElementById('jump').addEventListener('click', jump);
+
+draw();
+loop();
+</script>
